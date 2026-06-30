@@ -3,24 +3,14 @@
 use Illuminate\Support\Facades\Route;
 use App\Http\Controllers\PackingController;
 
-/*
-|--------------------------------------------------------------------------
-| Web Routes
-|--------------------------------------------------------------------------
-*/
-
-// Halaman utama (langsung ke packing cam)
+// Halaman utama
 Route::get('/', function () {
     return view('packing-cam');
 });
 
-// Alternatif akses halaman packing
-Route::get('/packing', function () {
-    return view('packing-cam');
-});
-
-// Upload video dari frontend ke controller
+// Upload video
 Route::post('/upload-video', [PackingController::class, 'upload']);
 
-// (Opsional) kalau nanti pakai resource controller
-// Route::resource('packing', PackingController::class);
+// Riwayat video
+Route::get('/packing-history', [PackingController::class, 'history']);
+

@@ -1,5 +1,21 @@
 <!DOCTYPE html>
 <html lang="id">
+    <style>
+            .camera-fullscreen {
+                position: fixed !important;
+                inset: 0 !important;
+                width: 100vw !important;
+                height: 100vh !important;
+                z-index: 9999 !important;
+                background: black !important;
+            }
+
+            .camera-fullscreen video {
+                width: 100% !important;
+                height: 100% !important;
+                object-fit: cover !important;
+            }
+</style>
 <head>
     <meta charset="UTF-8">
     <!-- Tambahkan ini tepat di bawah tag <meta charset="..."> -->
@@ -28,12 +44,36 @@
         <div class="bg-white rounded-lg shadow-md p-4 mb-4 relative overflow-hidden">
             <div id="cooldownOverlay" class="absolute inset-0 bg-black/50 z-20 hidden flex items-center justify-center">
                 <div class="text-white text-xl font-bold bg-red-600 px-4 py-1 rounded-lg shadow-lg animate-bounce">
-                    Jeda 1 Detik...
+                    Jeda 2 Detik...
                 </div>
             </div>
 
-            <div class="relative bg-black rounded-lg overflow-hidden aspect-video w-full flex items-center justify-center">
+            <div id="cameraContainer"
+                      class="relative bg-black rounded-lg overflow-hidden w-full h-[70vh] flex items-center justify-center">
                 <video id="videoPreview" class="w-full h-full object-cover" autoplay playsinline muted></video>
+                <div id="recordingTimer"
+                      class="absolute top-4 left-4 z-20 bg-red-600 text-white px-3 py-1 rounded-lg font-mono text-lg hidden">
+                      🔴 00:00
+                </div>
+                <style>
+                        #cameraContainer{
+                            width:100%;
+                            height:calc(100vh - 180px);
+                            background:black;
+                        }
+
+                        #videoPreview{
+                            width:100%;
+                            height:100%;
+                            object-fit:cover;
+                        }
+                        </style>                   
+                    <button
+                        id="fullscreenBtn"
+                        onclick="toggleFullscreen()"
+                        class="absolute bottom-4 right-4 z-20 bg-blue-600 text-white px-3 py-2 rounded-lg">
+                        ⛶ Fullscreen
+                    </button>
                 <div class="absolute inset-0 z-10 border-[3px] border-dashed border-white/50 m-8 rounded-xl pointer-events-none flex items-center justify-center">
                     <div id="scanTarget" class="w-full h-full border-2 border-red-500/0 transition-colors duration-300"></div>
                 </div>
@@ -55,7 +95,8 @@
             <div class="px-4 py-3 border-b border-gray-200 bg-gray-50 flex justify-between items-center">
                 <h3 class="font-semibold text-gray-800">Riwayat Sesi Ini</h3>
                 <div class="w-full sm:w-64">
-                    <input type="text" id="searchInput" onkeyup="filterTable()" placeholder="🔍 Cari No. Resi..." class="w-full px-3 py-1.5 border border-gray-300 rounded-md text-sm focus:ring-2 focus:ring-blue-500 outline-none transition-shadow">
+                    <input type="text" id="searchInput" onkeyup="filterTable()" placeholder="🔍 Cari No. Resi..." 
+                    class="w-full px-3 py-1.5 border border-gray-300 rounded-md text-sm focus:ring-2 focus:ring-blue-500 outline-none transition-shadow">
                 </div>
             </div>
             <div class="overflow-x-auto">
@@ -102,18 +143,57 @@
         const historyTableBody = document.getElementById('historyTableBody');
         const emptyRow = document.getElementById('emptyRow');
 
+        let mediaRecorder;
+        let recordedChunks = [];
+        let recordingStartTime = null;
+        let timerInterval = null;
         let isRecording = false;
         let currentBarcode = null;
         let lastScanTime = 0;
         const COOLDOWN_MS = 1000; 
-        let mediaRecorder;
-        let recordedChunks = [];
-
+        
+        
         function speak(text) {
             const msg = new SpeechSynthesisUtterance(text);
             msg.lang = 'id-ID';
             window.speechSynthesis.speak(msg);
+
         }
+
+        function startTimer() {
+            const timerEl = document.getElementById('recordingTimer');
+
+            recordingStartTime = Date.now();
+            timerEl.classList.remove('hidden');
+
+            timerInterval = setInterval(() => {
+                const elapsed = Math.floor(
+                    (Date.now() - recordingStartTime) / 1000
+                );
+
+                const minutes = String(
+                    Math.floor(elapsed / 60)
+                ).padStart(2, '0');
+
+                const seconds = String(
+                    elapsed % 60
+                ).padStart(2, '0');
+
+                timerEl.innerHTML =
+                    `🔴 ${minutes}:${seconds}`;
+            }, 1000);
+            }
+
+        function stopTimer() {
+            clearInterval(timerInterval);
+
+            const timerEl =
+                document.getElementById('recordingTimer');
+
+            timerEl.classList.add('hidden');
+            timerEl.innerHTML = '🔴 00:00';
+            }
+        
 
         async function setupCamera() {
             try {
@@ -179,11 +259,15 @@
             mediaRecorder.onstop = () => processVideoData(currentBarcode);
             
             mediaRecorder.start();
-            updateStatus("🔴 Sedang Merekam...", "bg-red-100 text-red-800", "bg-red-500");
+
+                startTimer();
+
+                updateStatus( "🔴 Sedang Merekam...","bg-red-100 text-red-800","bg-red-500");  
         }
 
         function stopRecording() {
             mediaRecorder.stop();
+            stopTimer();
             isRecording = false;
             activeBarcodeTxt.textContent = "Belum ada";
             // PENTING: Jangan set currentBarcode = null di sini! 
@@ -214,6 +298,29 @@
             body: formData
         });
 
+    async function loadHistoryFromDB() {
+            try {
+                const res = await fetch('/packing-history');
+                const data = await res.json();
+
+                console.log("DATA DB:", data);
+
+                if (emptyRow) emptyRow.style.display = 'none';
+
+                data.forEach(item => {
+                    addHistoryRow(
+                        item.barcode_id,
+                        `/storage/${item.video_path}`,
+                        true,
+                        item.created_at
+                    );
+                });
+
+            } catch (error) {
+        console.error("Gagal load history:", error);
+    }
+}
+
         const result = await response.json();
 
         if (response.ok) {
@@ -232,11 +339,13 @@
     currentBarcode = null;
 }
 
-function addHistoryRow(barcodeId, videoUrl, isSuccess) {
+function addHistoryRow(barcodeId, videoUrl, isSuccess, createdAt = null) {
 
     if (emptyRow) emptyRow.style.display = 'none';
 
-    const now = new Date().toLocaleString('id-ID');
+    const now = createdAt
+        ? new Date(createdAt).toLocaleString('id-ID')
+        : new Date().toLocaleString('id-ID');
 
     const tr = document.createElement('tr');
 
@@ -245,9 +354,8 @@ function addHistoryRow(barcodeId, videoUrl, isSuccess) {
         <td class="px-4 py-3 font-bold text-blue-600">${barcodeId}</td>
         <td class="px-4 py-3">
             ${isSuccess ? `
-                <button
-                    onclick="openVideoModal('${videoUrl}')"
-                    class="text-xs bg-blue-500 text-white px-3 py-1.5 rounded hover:bg-blue-600 transition shadow-sm font-semibold">
+                <button onclick="openVideoModal('${videoUrl}')"
+                    class="text-xs bg-blue-500 text-white px-3 py-1.5 rounded">
                     ▶ Putar Ulang
                 </button>
             ` : 'Gagal'}
@@ -257,7 +365,8 @@ function addHistoryRow(barcodeId, videoUrl, isSuccess) {
         </td>
     `;
 
-    historyTableBody.insertBefore(tr, historyTableBody.firstChild);
+    historyTableBody.appendChild(tr);
+
 
 }
 
@@ -314,8 +423,40 @@ function addHistoryRow(barcodeId, videoUrl, isSuccess) {
                 
         });
 }
+async function toggleFullscreen() {
 
-        window.addEventListener('load', setupCamera);
+    if (!document.fullscreenElement) {
+
+        const videoContainer =
+            document.getElementById('cameraContainer');
+
+        try {
+
+            if (videoContainer.requestFullscreen) {
+                await videoContainer.requestFullscreen();
+            } else if (videoContainer.webkitRequestFullscreen) {
+                await videoContainer.webkitRequestFullscreen();
+            }
+
+            document.getElementById('fullscreenBtn').innerHTML =
+                '✕ Keluar Fullscreen';
+
+        } catch (err) {
+            console.error(err);
+        }
+
+    } else {
+
+        await document.exitFullscreen();
+
+        document.getElementById('fullscreenBtn').innerHTML =
+            '⛶ Fullscreen';
+    }
+}
+        window.addEventListener('load', async () => {
+            await setupCamera();
+            await loadHistoryFromDB(); // <- sekarang sudah ADA
+});
     </script>
 </body>
 </html>

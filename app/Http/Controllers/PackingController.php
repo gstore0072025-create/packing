@@ -8,20 +8,42 @@ use App\Models\PackingVideo;
 class PackingController extends Controller
 {
     public function upload(Request $request)
-{
-    $path = $request->file('video')
-                    ->store('packing_videos', 'public');
+    {
+        
+        $request->validate([
+            'barcode_id' => 'required|string',
+            'video' => 'required|file'
+        ]);
 
-    $video = PackingVideo::create([
-        'barcode_id' => $request->barcode_id,
-        'video_path' => $path
-    ]);
+        $path = $request->file('video')
+                        ->store('packing_videos', 'public');
 
-    return response()->json([
-        'success' => true,
-        'video_path' => $path,
-        'video_url' => asset('storage/' . $path)
-    ]);
-}
+        PackingVideo::create([
+            'barcode_id' => $request->barcode_id,
+            'video_path' => $path
+        ]);
 
+        return response()->json([
+            'video_url' => asset('storage/' . $path)
+        ]);
+
+   
+    }
+    
+    public function searchVideo(Request $request)
+    {
+        $resi = $request->query('resi');
+
+        $data = PackingVideo::where('barcode_id', $resi)
+            ->orderBy('created_at', 'desc')
+            ->get();
+
+        return response()->json($data);
+    }
+    
+
+    public function history()
+    {
+        return PackingVideo::orderBy('created_at', 'desc')->get();
+    }
 }
